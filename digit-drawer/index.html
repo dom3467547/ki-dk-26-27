@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digit Drawer</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --panel: #ffffff;
+    --text: #1d2330;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --border: #d6d9e0;
+    --button-bg: #ffffff;
+    --canvas-bg: #ffffff;
+    --ink: #000000;
+    --gridline: rgba(0, 0, 0, 0.08);
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --bg: #12151c;
+    --panel: #1c212b;
+    --text: #e6e8ee;
+    --muted: #9aa1ad;
+    --accent: #60a5fa;
+    --border: #343b48;
+    --button-bg: #262c38;
+    --canvas-bg: #000000;
+    --ink: #ffffff;
+    --gridline: rgba(255, 255, 255, 0.1);
+    color-scheme: dark;
+  }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    padding: 24px 16px;
+  }
+  main {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    max-width: 600px;
+    width: 100%;
+  }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  p.hint { margin: 0 0 16px; color: var(--muted); font-size: 0.9rem; }
+  .controls {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 8px 12px;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+  .controls input[type=number] { width: 70px; padding: 4px 6px; }
+  .canvas-wrap { display: flex; justify-content: center; }
+  canvas {
+    border: 1px solid var(--border);
+    cursor: crosshair;
+    touch-action: none;
+    image-rendering: pixelated;
+    max-width: 100%;
+  }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  button {
+    font: inherit;
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--button-bg);
+    color: var(--text);
+    cursor: pointer;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  :root[data-theme="dark"] button.primary { color: #0b1220; }
+  .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; position: relative; }
+  .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .icon {
+    width: 20px; height: 20px;
+    fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    transition: stroke 0.2s;
+  }
+  .track {
+    width: 44px; height: 24px; border-radius: 12px;
+    background: var(--border); position: relative; transition: background 0.2s;
+  }
+  .thumb {
+    position: absolute; top: 3px; left: 3px;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.3);
+    transition: transform 0.2s;
+  }
+  .switch input:checked + .track { background: var(--accent); }
+  .switch input:checked + .track .thumb { transform: translateX(20px); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+  :root:not([data-theme="dark"]) .icon.sun { stroke: #f59e0b; }
+  :root[data-theme="dark"] .icon.moon { stroke: var(--accent); }
+  button:hover { filter: brightness(0.95); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Digit Drawer</h1>
+    <label class="switch" title="Toggle dark mode">
+      <svg class="icon sun" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="4"/>
+        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+      </svg>
+      <input type="checkbox" id="themeToggle" role="switch" aria-label="Dark mode">
+      <span class="track"><span class="thumb"></span></span>
+      <svg class="icon moon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+      </svg>
+    </label>
+  </header>
+  <p class="hint">Left mouse button draws, right mouse button erases. Changing the grid size rescales your drawing.</p>
+
+  <div class="controls">
+    <label for="sizeRange">Grid size N</label>
+    <input type="range" id="sizeRange" min="5" max="128" value="28">
+    <input type="number" id="sizeNumber" min="5" max="128" value="28">
+
+    <label for="brushRange">Brush size</label>
+    <input type="range" id="brushRange" min="1" max="10" value="1">
+    <input type="number" id="brushNumber" min="1" max="10" value="1">
+
+    <span>Grayscale brush</span>
+    <label class="switch" style="grid-column: span 2; justify-self: start;" title="Soft brush with values 0–255 instead of 0/1">
+      <input type="checkbox" id="grayToggle" role="switch" aria-label="Grayscale brush">
+      <span class="track"><span class="thumb"></span></span>
+    </label>
+  </div>
+
+  <div class="canvas-wrap">
+    <canvas id="canvas"></canvas>
+  </div>
+
+  <div class="buttons">
+    <button class="primary" id="downloadPyBtn">Download .py</button>
+    <button id="downloadPngBtn">Download .png</button>
+    <button id="clearBtn">Clear</button>
+  </div>
+</main>
+
+<script>
+const MIN_N = 5, MAX_N = 128, TARGET_PX = 512;
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const sizeRange = document.getElementById('sizeRange');
+const sizeNumber = document.getElementById('sizeNumber');
+const brushRange = document.getElementById('brushRange');
+const brushNumber = document.getElementById('brushNumber');
+
+let n = 28;
+let cell = 0;
+let grid = makeGrid(n);
+let brush = 1;
+let drawing = false;
+let drawValue = 1;
+let last = null;
+
+function makeGrid(size) {
+  return Array.from({ length: size }, () => new Uint8Array(size));
+}
+
+function resize(newN) {
+  newN = Math.max(MIN_N, Math.min(MAX_N, Math.round(newN) || MIN_N));
+  sizeRange.value = sizeNumber.value = newN;
+  if (newN === n && cell) return;
+  const old = grid, oldN = n;
+  grid = makeGrid(newN);
+  for (let y = 0; y < newN; y++) {
+    for (let x = 0; x < newN; x++) {
+      grid[y][x] = old[Math.floor(y * oldN / newN)][Math.floor(x * oldN / newN)];
+    }
+  }
+  n = newN;
+  cell = Math.max(1, Math.floor(TARGET_PX / n));
+  canvas.width = canvas.height = cell * n;
+  render();
+}
+
+const themeToggle = document.getElementById('themeToggle');
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  themeToggle.checked = theme === 'dark';
+  if (cell) render();
+}
+
+themeToggle.addEventListener('change', () => {
+  const next = themeToggle.checked ? 'dark' : 'light';
+  try { localStorage.setItem('digit-drawer-theme', next); } catch {}
+  applyTheme(next);
+});
+
+let savedTheme = null;
+try { savedTheme = localStorage.getItem('digit-drawer-theme'); } catch {}
+applyTheme(savedTheme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+
+function render() {
+  const css = getComputedStyle(document.documentElement);
+  ctx.fillStyle = css.getPropertyValue('--canvas-bg');
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = css.getPropertyValue('--ink');
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      if (!grid[y][x]) continue;
+      ctx.globalAlpha = grid[y][x] / 255;
+      ctx.fillRect(x * cell, y * cell, cell, cell);
+    }
+  }
+  ctx.globalAlpha = 1;
+  if (cell >= 6) {
+    ctx.strokeStyle = css.getPropertyValue('--gridline');
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 1; i < n; i++) {
+      ctx.moveTo(i * cell + 0.5, 0); ctx.lineTo(i * cell + 0.5, canvas.height);
+      ctx.moveTo(0, i * cell + 0.5); ctx.lineTo(canvas.width, i * cell + 0.5);
+    }
+    ctx.stroke();
+  }
+}
+
+const grayToggle = document.getElementById('grayToggle');
+
+function posFromEvent(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (e.clientX - r.left) / r.width * n, y: (e.clientY - r.top) / r.height * n };
+}
+
+function cellOf(p) {
+  return { x: Math.floor(p.x), y: Math.floor(p.y) };
+}
+
+function softStamp(px, py) {
+  const inner = Math.max(0, brush / 2 - 0.5);
+  const outer = brush / 2 + 0.75;
+  for (let y = Math.floor(py - outer); y <= Math.floor(py + outer); y++) {
+    for (let x = Math.floor(px - outer); x <= Math.floor(px + outer); x++) {
+      if (x < 0 || y < 0 || x >= n || y >= n) continue;
+      const d = Math.hypot(x + 0.5 - px, y + 0.5 - py);
+      const k = d <= inner ? 1 : Math.max(0, 1 - (d - inner) / (outer - inner));
+      if (!k) continue;
+      const v = Math.round(k * 255);
+      grid[y][x] = drawValue ? Math.max(grid[y][x], v) : Math.min(grid[y][x], 255 - v);
+    }
+  }
+}
+
+function softLine(a, b) {
+  const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.25));
+  for (let i = 0; i <= steps; i++) {
+    softStamp(a.x + (b.x - a.x) * i / steps, a.y + (b.y - a.y) * i / steps);
+  }
+}
+
+function strokeTo(a, b) {
+  if (grayToggle.checked) softLine(a, b);
+  else line(cellOf(a), cellOf(b));
+}
+
+function stamp(cx, cy) {
+  const off = Math.floor((brush - 1) / 2);
+  for (let dy = 0; dy < brush; dy++) {
+    for (let dx = 0; dx < brush; dx++) {
+      const x = cx - off + dx, y = cy - off + dy;
+      if (x >= 0 && y >= 0 && x < n && y < n) grid[y][x] = drawValue ? 255 : 0;
+    }
+  }
+}
+
+// Bresenham line so fast mouse movements leave no gaps
+function line(a, b) {
+  let x0 = a.x, y0 = a.y;
+  const dx = Math.abs(b.x - x0), dy = -Math.abs(b.y - y0);
+  const sx = x0 < b.x ? 1 : -1, sy = y0 < b.y ? 1 : -1;
+  let err = dx + dy;
+  while (true) {
+    stamp(x0, y0);
+    if (x0 === b.x && y0 === b.y) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x0 += sx; }
+    if (e2 <= dx) { err += dx; y0 += sy; }
+  }
+}
+
+canvas.addEventListener('pointerdown', e => {
+  drawing = true;
+  drawValue = e.button === 2 ? 0 : 1;
+  canvas.setPointerCapture(e.pointerId);
+  last = posFromEvent(e);
+  strokeTo(last, last);
+  render();
+});
+canvas.addEventListener('pointermove', e => {
+  if (!drawing) return;
+  const p = posFromEvent(e);
+  strokeTo(last, p);
+  last = p;
+  render();
+});
+const stop = () => { drawing = false; last = null; };
+canvas.addEventListener('pointerup', stop);
+canvas.addEventListener('pointercancel', stop);
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+sizeRange.addEventListener('input', () => resize(+sizeRange.value));
+sizeNumber.addEventListener('change', () => resize(+sizeNumber.value));
+
+function setBrush(v) {
+  brush = Math.max(1, Math.min(10, Math.round(v) || 1));
+  brushRange.value = brushNumber.value = brush;
+}
+brushRange.addEventListener('input', () => setBrush(+brushRange.value));
+brushNumber.addEventListener('change', () => setBrush(+brushNumber.value));
+
+function toPython() {
+  const gray = grayToggle.checked;
+  const rows = grid.map(r => '    [' + Array.from(r, v => gray ? v : +(v >= 128)).join(', ') + ']');
+  const legend = gray ? '0 = empty ... 255 = fully drawn' : '1 = drawn, 0 = empty';
+  return `# ${n}x${n} digit, ${legend}\ndigit = [\n${rows.join(',\n')}\n]\n`;
+}
+
+function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+document.getElementById('downloadPyBtn').addEventListener('click', () => {
+  download(new Blob([toPython()], { type: 'text/x-python' }), `digit_${n}x${n}.py`);
+});
+
+document.getElementById('downloadPngBtn').addEventListener('click', () => {
+  const out = document.createElement('canvas');
+  out.width = out.height = n;
+  const octx = out.getContext('2d');
+  const img = octx.createImageData(n, n);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const i = (y * n + x) * 4;
+      const v = grayToggle.checked ? 255 - grid[y][x] : (grid[y][x] >= 128 ? 0 : 255);
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+      img.data[i + 3] = 255;
+    }
+  }
+  octx.putImageData(img, 0, 0);
+  out.toBlob(b => download(b, `digit_${n}x${n}.png`));
+});
+
+document.getElementById('clearBtn').addEventListener('click', () => {
+  grid = makeGrid(n);
+  render();
+});
+
+resize(28);
+</script>
+</body>
+</html>
