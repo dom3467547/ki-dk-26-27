@@ -80,6 +80,27 @@
   }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   :root[data-theme="dark"] button.primary { color: #0b1220; }
+  dialog {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    width: min(560px, calc(100vw - 32px));
+  }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+  dialog h2 { font-size: 1.15rem; margin: 0 0 4px; }
+  dialog textarea {
+    width: 100%;
+    font: 0.85rem ui-monospace, Menlo, Consolas, monospace;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px;
+    resize: vertical;
+  }
+  #importError { color: #dc2626; font-size: 0.9rem; min-height: 1.2em; margin-top: 6px; }
   .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; position: relative; }
   .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
   .icon {
@@ -146,9 +167,23 @@
   <div class="buttons">
     <button class="primary" id="downloadPyBtn">Download .py</button>
     <button id="downloadPngBtn">Download .png</button>
+    <button id="importBtn">Import array</button>
     <button id="clearBtn">Clear</button>
   </div>
 </main>
+
+<dialog id="importDialog">
+  <form method="dialog" id="importForm">
+    <h2>Import Python array</h2>
+    <p class="hint">Paste a square list of lists, e.g. the contents of a downloaded .py file. Values can be 0/1, 0–255 or 0.0–1.0.</p>
+    <textarea id="importText" rows="12" spellcheck="false" placeholder="digit = [&#10;    [0, 1, 0, ...],&#10;    ...&#10;]"></textarea>
+    <div id="importError"></div>
+    <div class="buttons">
+      <button type="submit" class="primary" id="importConfirm" value="confirm">Confirm</button>
+      <button type="button" id="importCancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
 
 <script>
 const MIN_N = 5, MAX_N = 128, TARGET_PX = 512;
@@ -359,6 +394,60 @@ document.getElementById('downloadPngBtn').addEventListener('click', () => {
   }
   octx.putImageData(img, 0, 0);
   out.toBlob(b => download(b, `digit_${n}x${n}.png`));
+});
+
+const importDialog = document.getElementById('importDialog');
+const importText = document.getElementById('importText');
+const importError = document.getElementById('importError');
+
+function parsePythonArray(text) {
+  let s = text.replace(/#.*$/gm, '');
+  const start = s.indexOf('['), end = s.lastIndexOf(']');
+  if (start < 0 || end < start) throw new Error('No [ ... ] array found.');
+  s = s.slice(start, end + 1).replace(/\(/g, '[').replace(/\)/g, ']').replace(/,\s*\]/g, ']');
+  let rows;
+  try { rows = JSON.parse(s); } catch { throw new Error('Could not read the array. Use only numbers, commas and brackets.'); }
+  if (!Array.isArray(rows) || !rows.every(Array.isArray)) throw new Error('Expected a list of lists (rows).');
+  const size = rows.length;
+  if (size < MIN_N || size > MAX_N) throw new Error(`Array has ${size} rows, but N must be between ${MIN_N} and ${MAX_N}.`);
+  const bad = rows.findIndex(r => r.length !== size);
+  if (bad >= 0) throw new Error(`Array must be square: row ${bad + 1} has ${rows[bad].length} values, expected ${size}.`);
+  const values = rows.flat();
+  if (!values.every(v => typeof v === 'number' && v >= 0)) throw new Error('All values must be non-negative numbers.');
+  const max = Math.max(...values);
+  if (max > 255) throw new Error('Values must be at most 255.');
+  const isBinary = values.every(v => v === 0 || v === 1);
+  const scale = isBinary || max <= 1 ? 255 : 1;
+  return { size, rows, scale, gray: !isBinary };
+}
+
+function loadArray({ size, rows, scale, gray }) {
+  grid = rows.map(r => Uint8Array.from(r, v => Math.round(v * scale)));
+  n = size;
+  sizeRange.value = sizeNumber.value = n;
+  cell = Math.max(1, Math.floor(TARGET_PX / n));
+  canvas.width = canvas.height = cell * n;
+  grayToggle.checked = gray;
+  render();
+}
+
+document.getElementById('importBtn').addEventListener('click', () => {
+  importError.textContent = '';
+  importDialog.showModal();
+  importText.focus();
+});
+
+document.getElementById('importCancel').addEventListener('click', () => importDialog.close());
+
+document.getElementById('importForm').addEventListener('submit', e => {
+  e.preventDefault();
+  try {
+    loadArray(parsePythonArray(importText.value));
+    importDialog.close();
+    importText.value = '';
+  } catch (err) {
+    importError.textContent = err.message;
+  }
 });
 
 document.getElementById('clearBtn').addEventListener('click', () => {
