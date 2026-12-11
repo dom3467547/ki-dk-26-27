@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>k-Nearest Neighbors Simulator</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --panel: #ffffff;
+    --text: #1d2330;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --border: #d6d9e0;
+    --button-bg: #ffffff;
+    --canvas-bg: #ffffff;
+    --gridline: rgba(0, 0, 0, 0.08);
+    --axis: rgba(0, 0, 0, 0.35);
+    --c0: #e69f00;
+    --c1: #0072b2;
+    --c2: #cc79a7;
+    --good: #16a34a;
+    --bad: #dc2626;
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --bg: #12151c;
+    --panel: #1c212b;
+    --text: #e6e8ee;
+    --muted: #9aa1ad;
+    --accent: #60a5fa;
+    --border: #343b48;
+    --button-bg: #262c38;
+    --canvas-bg: #0f1218;
+    --gridline: rgba(255, 255, 255, 0.08);
+    --axis: rgba(255, 255, 255, 0.35);
+    --c0: #f0b429;
+    --c1: #56b4e9;
+    --c2: #e08cc0;
+    --good: #4ade80;
+    --bad: #f87171;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    padding: 24px 16px;
+  }
+  main {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    max-width: 960px;
+    width: 100%;
+  }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
+  p.hint { margin: 0 0 16px; color: var(--muted); font-size: 0.9rem; }
+  .layout { display: grid; grid-template-columns: minmax(0, 560px) 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 820px) { .layout { grid-template-columns: 1fr; } }
+  .canvas-col { min-width: 0; }
+  canvas {
+    display: block;
+    width: 100%;
+    max-width: 560px;
+    aspect-ratio: 1;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    cursor: crosshair;
+    touch-action: none;
+  }
+  #info {
+    margin-top: 10px;
+    min-height: 2.8em;
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
+  #info b { color: var(--text); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.85rem; color: var(--muted); margin-top: 6px; align-items: center; }
+  .legend svg { vertical-align: middle; margin-right: 4px; }
+  .side { display: flex; flex-direction: column; gap: 16px; }
+  .group { display: flex; flex-direction: column; gap: 6px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; flex-wrap: wrap; }
+  .seg label { position: relative; cursor: pointer; }
+  .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .seg span {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 12px; font-size: 0.9rem;
+    background: var(--button-bg); border-right: 1px solid var(--border);
+  }
+  .seg label:last-child span { border-right: none; }
+  .seg input:checked + span { background: var(--accent); color: #fff; }
+  :root[data-theme="dark"] .seg input:checked + span { color: #0b1220; }
+  .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .swatch { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1.5px solid rgba(255,255,255,0.8); }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .row input[type=range] { flex: 1; }
+  input[type=number] { width: 64px; padding: 4px 6px; font: inherit; }
+  select { font: inherit; padding: 4px 6px; }
+  #kNote { font-size: 0.8rem; color: var(--bad); min-height: 1em; }
+  .results {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    background: var(--bg);
+  }
+  #accuracy { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #accuracyDetail { font-size: 0.9rem; color: var(--muted); }
+  table.cm { border-collapse: collapse; margin-top: 10px; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+  table.cm th, table.cm td { border: 1px solid var(--border); padding: 4px 8px; text-align: center; }
+  table.cm th { font-weight: 600; color: var(--muted); }
+  table.cm td.diag { font-weight: 700; }
+  table.cm caption { caption-side: bottom; text-align: left; color: var(--muted); font-size: 0.75rem; padding-top: 4px; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    font: inherit;
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--button-bg);
+    color: var(--text);
+    cursor: pointer;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  :root[data-theme="dark"] button.primary { color: #0b1220; }
+  button:hover { filter: brightness(0.95); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; position: relative; font-size: 0.9rem; }
+  .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .icon {
+    width: 20px; height: 20px;
+    fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    transition: stroke 0.2s;
+  }
+  .track {
+    width: 44px; height: 24px; border-radius: 12px; flex: none;
+    background: var(--border); position: relative; transition: background 0.2s;
+  }
+  .thumb {
+    position: absolute; top: 3px; left: 3px;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.3);
+    transition: transform 0.2s;
+  }
+  .switch input:checked + .track { background: var(--accent); }
+  .switch input:checked + .track .thumb { transform: translateX(20px); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+  :root:not([data-theme="dark"]) .icon.sun { stroke: #f59e0b; }
+  :root[data-theme="dark"] .icon.moon { stroke: var(--accent); }
+  kbd { font: 0.8em ui-monospace, Menlo, Consolas, monospace; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>k-Nearest Neighbors</h1>
+    <label class="switch" title="Toggle dark mode">
+      <svg class="icon sun" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="4"/>
+        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+      </svg>
+      <input type="checkbox" id="themeToggle" role="switch" aria-label="Dark mode">
+      <span class="track"><span class="thumb"></span></span>
+      <svg class="icon moon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+      </svg>
+    </label>
+  </header>
+  <p class="hint">
+    Click on the grid to place training points and test points. Every test point is classified by a majority vote
+    of its <i>k</i> nearest training points. Right-click (or the Erase tool) removes a point.
+    Hover over a test point to see its neighbors. Keys <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> pick a class,
+    <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes.
+  </p>
+
+  <div class="layout">
+    <div class="canvas-col">
+      <canvas id="canvas" width="560" height="560"></canvas>
+      <div class="legend">
+        <span><svg width="16" height="16"><circle cx="8" cy="8" r="6" fill="var(--muted)"/></svg>training point</span>
+        <span><svg width="18" height="18"><rect x="2" y="2" width="14" height="14" fill="var(--canvas-bg)" stroke="var(--muted)" stroke-width="3"/><rect x="5.5" y="5.5" width="7" height="7" fill="var(--muted)"/></svg>test point: inside = true class, frame = predicted class</span>
+        <span style="color: var(--good)">✓ correct</span>
+        <span style="color: var(--bad)">✗ wrong</span>
+      </div>
+      <div id="info"></div>
+    </div>
+
+    <div class="side">
+      <div class="group">
+        <h2>Place</h2>
+        <div class="seg" role="radiogroup" aria-label="Point type">
+          <label><input type="radio" name="mode" value="train" checked><span>Training point</span></label>
+          <label><input type="radio" name="mode" value="test"><span>Test point</span></label>
+          <label><input type="radio" name="mode" value="erase"><span>Erase</span></label>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>Class</h2>
+        <div class="seg" role="radiogroup" aria-label="Class">
+          <label><input type="radio" name="cls" value="0" checked><span><i class="swatch" style="background: var(--c0)"></i>A</span></label>
+          <label><input type="radio" name="cls" value="1"><span><i class="swatch" style="background: var(--c1)"></i>B</span></label>
+          <label><input type="radio" name="cls" value="2"><span><i class="swatch" style="background: var(--c2)"></i>C</span></label>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2><label for="kRange">Number of neighbors k</label></h2>
+        <div class="row">
+          <input type="range" id="kRange" min="1" max="25" value="3">
+          <input type="number" id="kNumber" min="1" max="999" value="3" aria-label="k">
+        </div>
+        <div id="kNote"></div>
+      </div>
+
+      <div class="group">
+        <h2><label for="metric">Distance</label></h2>
+        <select id="metric">
+          <option value="euclid">Euclidean (straight line)</option>
+          <option value="manhattan">Manhattan (along the grid)</option>
+        </select>
+      </div>
+
+      <div class="group">
+        <label class="switch">
+          <input type="checkbox" id="snapToggle" role="switch" checked>
+          <span class="track"><span class="thumb"></span></span>
+          Snap points to grid
+        </label>
+        <label class="switch">
+          <input type="checkbox" id="regionToggle" role="switch">
+          <span class="track"><span class="thumb"></span></span>
+          Show decision regions
+        </label>
+      </div>
+
+      <div class="results" aria-live="polite">
+        <h2>Test accuracy</h2>
+        <div id="accuracy">–</div>
+        <div id="accuracyDetail">Add training and test points.</div>
+        <table class="cm" id="cm"></table>
+      </div>
+
+      <div class="buttons">
+        <button class="primary" id="exampleBtn">Example data</button>
+        <button id="clearTestBtn">Clear test points</button>
+        <button id="clearAllBtn">Clear all</button>
+        <button id="undoBtn" disabled>Undo</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+// ---------- constants & state ----------
+const GRID = 20;                       // world coordinates go from 0 to GRID on both axes
+const W = 560, H = 560;                // logical canvas size
+const PAD_L = 36, PAD_B = 36, PAD_T = 18, PAD_R = 18;
+const PLOT = W - PAD_L - PAD_R;        // square plot area (W - PAD_L - PAD_R === H - PAD_T - PAD_B)
+const SCALE = PLOT / GRID;
+const NAMES = ['A', 'B', 'C'];
+const REGION_RES = 200;                // decision region resolution (cells per axis)
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const info = document.getElementById('info');
+const kRange = document.getElementById('kRange');
+const kNumber = document.getElementById('kNumber');
+const kNote = document.getElementById('kNote');
+const metricSel = document.getElementById('metric');
+const snapToggle = document.getElementById('snapToggle');
+const regionToggle = document.getElementById('regionToggle');
+const undoBtn = document.getElementById('undoBtn');
+
+let train = [];   // {x, y, c}
+let test = [];    // {x, y, c}  (c = true class)
+let k = 3;
+let mode = 'train';
+let cls = 0;
+let hoverWorld = null;     // cursor position in world coords
+let hoveredTest = null;    // test point under the cursor
+let undoStack = [];
+let regionCache = null;    // offscreen canvas with decision regions
+
+// ---------- coordinate helpers ----------
+const toPx = (x, y) => [PAD_L + x * SCALE, PAD_T + (GRID - y) * SCALE];
+const toWorld = (px, py) => [(px - PAD_L) / SCALE, GRID - (py - PAD_T) / SCALE];
+
+function dist(ax, ay, bx, by) {
+  const dx = ax - bx, dy = ay - by;
+  return metricSel.value === 'manhattan' ? Math.abs(dx) + Math.abs(dy) : Math.hypot(dx, dy);
+}
+
+function fmt(v) { return Number.isInteger(v) ? String(v) : v.toFixed(1); }
+
+// ---------- kNN ----------
+// Returns the k nearest training points, sorted by distance (ties keep insertion order).
+function neighbors(x, y) {
+  const kk = Math.min(k, train.length);
+  const best = [];  // sorted list of {p, d}, at most kk long
+  for (const p of train) {
+    const d = dist(x, y, p.x, p.y);
+    if (best.length === kk && d >= best[kk - 1].d) continue;
+    let i = best.length;
+    while (i > 0 && best[i - 1].d > d) i--;
+    best.splice(i, 0, { p, d });
+    if (best.length > kk) best.pop();
+  }
+  return best;
+}
+
+// Majority vote. On a tie, the tied class whose member is closest wins.
+function vote(nb) {
+  const counts = [0, 0, 0];
+  for (const n of nb) counts[n.p.c]++;
+  const max = Math.max(...counts);
+  const tied = counts.map((v, i) => v === max ? i : -1).filter(i => i >= 0);
+  let pred = tied[0];
+  if (tied.length > 1) pred = nb.find(n => tied.includes(n.p.c)).p.c;
+  return { pred, counts, tie: tied.length > 1 };
+}
+
+function classify(x, y) {
+  if (train.length === 0) return null;
+  const nb = neighbors(x, y);
+  return { nb, ...vote(nb) };
+}
+
+// ---------- drawing ----------
+function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function classColor(c) { return cssVar('--c' + c); }
+
+function hexToRgb(hex) {
+  const h = hex.replace('#', '');
+  return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
+}
+
+function buildRegions() {
+  const off = document.createElement('canvas');
+  off.width = off.height = REGION_RES;
+  const octx = off.getContext('2d');
+  const img = octx.createImageData(REGION_RES, REGION_RES);
+  const rgbs = [0, 1, 2].map(c => hexToRgb(classColor(c)));
+  const step = GRID / REGION_RES;
+  for (let j = 0; j < REGION_RES; j++) {
+    const y = GRID - (j + 0.5) * step;
+    for (let i = 0; i < REGION_RES; i++) {
+      const x = (i + 0.5) * step;
+      const { pred } = vote(neighbors(x, y));
+      const o = (j * REGION_RES + i) * 4;
+      const [r, g, b] = rgbs[pred];
+      img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = 60;
+    }
+  }
+  octx.putImageData(img, 0, 0);
+  return off;
+}
+
+function invalidate() {
+  regionCache = null;
+  render();
+  updateResults();
+  updateInfo();
+}
+
+function drawGrid() {
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= GRID; i++) {
+    const p = PAD_L + i * SCALE;
+    ctx.strokeStyle = i % 5 === 0 ? cssVar('--axis') : cssVar('--gridline');
+    ctx.beginPath(); ctx.moveTo(p, PAD_T); ctx.lineTo(p, PAD_T + PLOT); ctx.stroke();
+    const q = PAD_T + i * SCALE;
+    ctx.beginPath(); ctx.moveTo(PAD_L, q); ctx.lineTo(PAD_L + PLOT, q); ctx.stroke();
+  }
+  ctx.fillStyle = cssVar('--muted');
+  ctx.font = '12px system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (let i = 0; i <= GRID; i += 5) ctx.fillText(i, PAD_L + i * SCALE, PAD_T + PLOT + 8);
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let i = 0; i <= GRID; i += 5) ctx.fillText(i, PAD_L - 8, PAD_T + (GRID - i) * SCALE);
+}
+
+function drawTrainPoint(p, highlight) {
+  const [px, py] = toPx(p.x, p.y);
+  ctx.beginPath();
+  ctx.arc(px, py, highlight ? 9 : 7, 0, Math.PI * 2);
+  ctx.fillStyle = classColor(p.c);
+  ctx.fill();
+  ctx.lineWidth = highlight ? 3 : 1.5;
+  ctx.strokeStyle = highlight ? cssVar('--text') : cssVar('--canvas-bg');
+  ctx.stroke();
+}
+
+function drawTestPoint(p, result, highlight) {
+  const [px, py] = toPx(p.x, p.y);
+  const s = highlight ? 10 : 8;
+  // frame = predicted class (grey if no prediction possible)
+  ctx.fillStyle = result ? classColor(result.pred) : cssVar('--muted');
+  ctx.fillRect(px - s, py - s, 2 * s, 2 * s);
+  ctx.fillStyle = cssVar('--canvas-bg');
+  ctx.fillRect(px - s + 3, py - s + 3, 2 * s - 6, 2 * s - 6);
+  // inside = true class
+  ctx.fillStyle = classColor(p.c);
+  ctx.fillRect(px - s + 5, py - s + 5, 2 * s - 10, 2 * s - 10);
+  if (highlight) {
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = cssVar('--text');
+    ctx.strokeRect(px - s - 1, py - s - 1, 2 * s + 2, 2 * s + 2);
+  }
+  if (result) {
+    const ok = result.pred === p.c;
+    ctx.font = 'bold 13px system-ui, sans-serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = cssVar('--canvas-bg');
+    ctx.strokeText(ok ? '✓' : '✗', px + s - 1, py - s + 3);
+    ctx.fillStyle = cssVar(ok ? '--good' : '--bad');
+    ctx.fillText(ok ? '✓' : '✗', px + s - 1, py - s + 3);
+  }
+}
+
+function drawNeighborhood(p, result) {
+  const [px, py] = toPx(p.x, p.y);
+  const r = result.nb[result.nb.length - 1].d * SCALE;
+  ctx.save();
+  ctx.setLineDash([5, 5]);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = cssVar('--text');
+  ctx.globalAlpha = 0.6;
+  ctx.beginPath();
+  if (metricSel.value === 'manhattan') {
+    ctx.moveTo(px, py - r); ctx.lineTo(px + r, py); ctx.lineTo(px, py + r); ctx.lineTo(px - r, py); ctx.closePath();
+  } else {
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 0.9;
+  ctx.lineWidth = 2;
+  for (const n of result.nb) {
+    const [qx, qy] = toPx(n.p.x, n.p.y);
+    ctx.strokeStyle = classColor(n.p.c);
+    ctx.beginPath();
+    if (metricSel.value === 'manhattan') { ctx.moveTo(px, py); ctx.lineTo(qx, py); ctx.lineTo(qx, qy); }
+    else { ctx.moveTo(px, py); ctx.lineTo(qx, qy); }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function render() {
+  const dpr = window.devicePixelRatio || 1;
+  if (canvas.width !== Math.round(W * dpr)) {
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = cssVar('--canvas-bg');
+  ctx.fillRect(0, 0, W, H);
+
+  if (regionToggle.checked && train.length > 0) {
+    if (!regionCache) regionCache = buildRegions();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(regionCache, PAD_L, PAD_T, PLOT, PLOT);
+  }
+  drawGrid();
+
+  const hoverResult = hoveredTest ? classify(hoveredTest.x, hoveredTest.y) : null;
+  if (hoverResult && hoverResult.nb.length) drawNeighborhood(hoveredTest, hoverResult);
+
+  const nbSet = new Set(hoverResult ? hoverResult.nb.map(n => n.p) : []);
+  for (const p of train) drawTrainPoint(p, nbSet.has(p));
+  for (const p of test) drawTestPoint(p, classify(p.x, p.y), p === hoveredTest);
+
+  // preview of the point that would be placed
+  if (hoverWorld && !hoveredTest && mode !== 'erase') {
+    const [x, y] = placePos(hoverWorld);
+    const [px, py] = toPx(x, y);
+    ctx.globalAlpha = 0.4;
+    ctx.fillStyle = classColor(cls);
+    if (mode === 'train') { ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill(); }
+    else ctx.fillRect(px - 8, py - 8, 16, 16);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = cssVar('--muted');
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+    ctx.fillText(`(${fmt(x)}, ${fmt(y)})`, W - PAD_R - 4, PAD_T + 4);
+  }
+}
+
+// ---------- results ----------
+function updateResults() {
+  const acc = document.getElementById('accuracy');
+  const detail = document.getElementById('accuracyDetail');
+  const cmEl = document.getElementById('cm');
+  const cm = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  let correct = 0;
+  if (train.length && test.length) {
+    for (const p of test) {
+      const { pred } = classify(p.x, p.y);
+      cm[p.c][pred]++;
+      if (pred === p.c) correct++;
+    }
+    acc.textContent = (100 * correct / test.length).toFixed(1) + ' %';
+    detail.textContent = `${correct} of ${test.length} test points classified correctly`;
+  } else {
+    acc.textContent = '–';
+    detail.textContent = train.length ? 'Add some test points.' : 'Add some training points.';
+  }
+  if (train.length && test.length) {
+    let html = '<caption>rows: true class · columns: predicted class</caption><tr><th></th>';
+    for (let c = 0; c < 3; c++) html += `<th>pred ${NAMES[c]}</th>`;
+    html += '</tr>';
+    for (let t = 0; t < 3; t++) {
+      html += `<tr><th>true ${NAMES[t]}</th>`;
+      for (let c = 0; c < 3; c++) html += `<td class="${t === c ? 'diag' : ''}">${cm[t][c]}</td>`;
+      html += '</tr>';
+    }
+    cmEl.innerHTML = html;
+  } else {
+    cmEl.innerHTML = '';
+  }
+
+  kNote.textContent = train.length > 0 && k > train.length
+    ? `k is larger than the number of training points (${train.length}), so all of them are used.`
+    : '';
+  undoBtn.disabled = undoStack.length === 0;
+}
+
+function updateInfo() {
+  if (!hoveredTest) {
+    info.innerHTML = test.length
+      ? 'Hover over a test point to see its <i>k</i> nearest neighbors and the vote.'
+      : 'Switch to <b>Test point</b> to add points whose class the model has to predict.';
+    return;
+  }
+  const p = hoveredTest;
+  const r = classify(p.x, p.y);
+  let html = `Test point <b>(${fmt(p.x)}, ${fmt(p.y)})</b> · true class <b>${NAMES[p.c]}</b>`;
+  if (!r) { info.innerHTML = html + ' · no training points yet.'; return; }
+  const dists = r.nb.map(n => `${NAMES[n.p.c]} ${n.d.toFixed(2)}`).join(', ');
+  const votes = r.counts.map((v, i) => `${NAMES[i]}: ${v}`).join(' · ');
+  const ok = r.pred === p.c;
+  html += `<br>Neighbors (class distance): ${dists}`;
+  html += `<br>Votes ${votes} → predicted <b>${NAMES[r.pred]}</b>`;
+  if (r.tie) html += ' (tie, the closest of the tied classes wins)';
+  html += ` <b style="color: var(${ok ? '--good' : '--bad'})">${ok ? '✓ correct' : '✗ wrong'}</b>`;
+  info.innerHTML = html;
+}
+
+// ---------- editing ----------
+function snapshot() {
+  undoStack.push(JSON.stringify({ train, test }));
+  if (undoStack.length > 200) undoStack.shift();
+}
+
+function undo() {
+  if (!undoStack.length) return;
+  const s = JSON.parse(undoStack.pop());
+  train = s.train; test = s.test;
+  hoveredTest = null;
+  invalidate();
+}
+
+function placePos([x, y]) {
+  if (snapToggle.checked) { x = Math.round(x); y = Math.round(y); }
+  else { x = Math.round(x * 10) / 10; y = Math.round(y * 10) / 10; }
+  return [Math.min(GRID, Math.max(0, x)), Math.min(GRID, Math.max(0, y))];
+}
+
+function eventWorld(e) {
+  const rect = canvas.getBoundingClientRect();
+  const px = (e.clientX - rect.left) * W / rect.width;
+  const py = (e.clientY - rect.top) * H / rect.height;
+  return toWorld(px, py);
+}
+
+// nearest point of a list within a pixel radius
+function pick(list, [x, y], radiusPx = 12) {
+  let best = null, bestD = radiusPx / SCALE;
+  for (const p of list) {
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d <= bestD) { best = p; bestD = d; }
+  }
+  return best;
+}
+
+function erase(w) {
+  const t = pick(test, w);
+  const p = t || pick(train, w);
+  if (!p) return;
+  snapshot();
+  if (t) test = test.filter(q => q !== t);
+  else train = train.filter(q => q !== p);
+  if (p === hoveredTest) hoveredTest = null;
+  invalidate();
+}
+
+function add(w) {
+  const [x, y] = placePos(w);
+  if (w[0] < -0.5 || w[0] > GRID + 0.5 || w[1] < -0.5 || w[1] > GRID + 0.5) return;
+  const list = mode === 'train' ? train : test;
+  snapshot();
+  const existing = list.find(p => p.x === x && p.y === y);
+  if (existing) existing.c = cls;          // same spot: change the class instead of stacking points
+  else list.push({ x, y, c: cls });
+  if (mode === 'test') hoveredTest = existing || list[list.length - 1];
+  invalidate();
+}
+
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('pointerdown', e => {
+  const w = eventWorld(e);
+  if (e.button === 2 || mode === 'erase') erase(w);
+  else if (e.button === 0) add(w);
+});
+canvas.addEventListener('pointermove', e => {
+  hoverWorld = eventWorld(e);
+  const h = pick(test, hoverWorld);
+  if (h !== hoveredTest) { hoveredTest = h; updateInfo(); }
+  render();
+});
+canvas.addEventListener('pointerleave', () => {
+  hoverWorld = null; hoveredTest = null;
+  updateInfo(); render();
+});
+
+// ---------- controls ----------
+function setK(v) {
+  v = Math.max(1, Math.min(999, Math.round(Number(v)) || 1));
+  k = v;
+  kNumber.value = v;
+  kRange.value = Math.min(v, Number(kRange.max));
+  invalidate();
+}
+kRange.addEventListener('input', () => setK(kRange.value));
+kNumber.addEventListener('change', () => setK(kNumber.value));
+metricSel.addEventListener('change', invalidate);
+regionToggle.addEventListener('change', invalidate);
+
+document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { mode = r.value; render(); }));
+document.querySelectorAll('input[name=cls]').forEach(r => r.addEventListener('change', () => { cls = Number(r.value); render(); }));
+
+function selectClass(c) {
+  cls = c;
+  document.querySelector(`input[name=cls][value="${c}"]`).checked = true;
+  render();
+}
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.target.type === 'number') return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+  if (['1', '2', '3'].includes(e.key)) selectClass(Number(e.key) - 1);
+});
+
+undoBtn.addEventListener('click', undo);
+document.getElementById('clearTestBtn').addEventListener('click', () => {
+  if (!test.length) return;
+  snapshot(); test = []; hoveredTest = null; invalidate();
+});
+document.getElementById('clearAllBtn').addEventListener('click', () => {
+  if (!test.length && !train.length) return;
+  snapshot(); train = []; test = []; hoveredTest = null; invalidate();
+});
+
+// Example data: three overlapping clusters, training and test drawn from the same distribution.
+function gauss() {
+  let u = 0, v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+document.getElementById('exampleBtn').addEventListener('click', () => {
+  snapshot();
+  const centers = [];
+  while (centers.length < 3) {
+    const c = [4 + Math.random() * 12, 4 + Math.random() * 12];
+    if (centers.every(o => Math.hypot(o[0] - c[0], o[1] - c[1]) > 6)) centers.push(c);
+  }
+  const sample = (c) => {
+    for (let tries = 0; tries < 50; tries++) {
+      const [x, y] = placePos([centers[c][0] + gauss() * 2.3, centers[c][1] + gauss() * 2.3]);
+      const taken = train.some(p => p.x === x && p.y === y) || test.some(p => p.x === x && p.y === y);
+      if (!taken) return { x, y, c };
+    }
+    return null;
+  };
+  train = []; test = [];
+  for (let c = 0; c < 3; c++) {
+    for (let i = 0; i < 12; i++) { const p = sample(c); if (p) train.push(p); }
+    for (let i = 0; i < 5; i++) { const p = sample(c); if (p) test.push(p); }
+  }
+  hoveredTest = null;
+  invalidate();
+});
+
+// ---------- theme ----------
+const themeToggle = document.getElementById('themeToggle');
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  themeToggle.checked = theme === 'dark';
+  invalidate();
+}
+themeToggle.addEventListener('change', () => {
+  const next = themeToggle.checked ? 'dark' : 'light';
+  try { localStorage.setItem('knn-simulator-theme', next); } catch {}
+  applyTheme(next);
+});
+let savedTheme = null;
+try { savedTheme = localStorage.getItem('knn-simulator-theme'); } catch {}
+applyTheme(savedTheme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+window.addEventListener('resize', render);
+</script>
+</body>
+</html>
