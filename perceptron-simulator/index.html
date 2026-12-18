@@ -1,0 +1,895 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perceptron Simulator</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --panel: #ffffff;
+    --text: #1d2330;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --border: #d6d9e0;
+    --button-bg: #ffffff;
+    --canvas-bg: #ffffff;
+    --gridline: rgba(0, 0, 0, 0.08);
+    --axis: rgba(0, 0, 0, 0.35);
+    --c0: #e69f00;
+    --c1: #0072b2;
+    --good: #16a34a;
+    --bad: #dc2626;
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --bg: #12151c;
+    --panel: #1c212b;
+    --text: #e6e8ee;
+    --muted: #9aa1ad;
+    --accent: #60a5fa;
+    --border: #343b48;
+    --button-bg: #262c38;
+    --canvas-bg: #0f1218;
+    --gridline: rgba(255, 255, 255, 0.08);
+    --axis: rgba(255, 255, 255, 0.35);
+    --c0: #f0b429;
+    --c1: #56b4e9;
+    --good: #4ade80;
+    --bad: #f87171;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    padding: 24px 16px;
+  }
+  main {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    max-width: 1100px;
+    width: 100%;
+  }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
+  p.hint { margin: 0 0 16px; color: var(--muted); font-size: 0.9rem; line-height: 1.45; }
+  .layout { display: grid; grid-template-columns: minmax(0, 560px) 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .canvas-col { min-width: 0; }
+  canvas#canvas {
+    display: block; width: 100%; max-width: 560px; aspect-ratio: 1;
+    border: 1px solid var(--border); border-radius: 8px; cursor: crosshair; touch-action: none;
+  }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.85rem; color: var(--muted); margin-top: 6px; align-items: center; }
+  .legend svg { vertical-align: middle; margin-right: 4px; }
+  .side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .group { display: flex; flex-direction: column; gap: 6px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; flex-wrap: wrap; align-self: flex-start; }
+  .seg label { position: relative; cursor: pointer; }
+  .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .seg span {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 12px; font-size: 0.9rem;
+    background: var(--button-bg); border-right: 1px solid var(--border);
+  }
+  .seg label:last-child span { border-right: none; }
+  .seg input:checked + span { background: var(--accent); color: #fff; }
+  :root[data-theme="dark"] .seg input:checked + span { color: #0b1220; }
+  .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .swatch { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1.5px solid rgba(255,255,255,0.8); }
+  .swatch.sq { border-radius: 2px; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.9rem; }
+  input[type=number] { width: 70px; padding: 4px 6px; font: inherit; }
+  select { font: inherit; padding: 4px 6px; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    font: inherit; padding: 8px 14px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--button-bg); color: var(--text); cursor: pointer;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  :root[data-theme="dark"] button.primary { color: #0b1220; }
+  button:hover { filter: brightness(0.95); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .box { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: var(--bg); }
+  .status { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .status b { color: var(--text); }
+  #done { font-size: 0.9rem; font-weight: 600; min-height: 1.2em; }
+  #calc { font-size: 0.92rem; line-height: 1.6; font-variant-numeric: tabular-nums; }
+  #calc .eq { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.88rem; }
+  .ok { color: var(--good); font-weight: 700; }
+  .no { color: var(--bad); font-weight: 700; }
+  .pill { display: inline-block; padding: 0 8px; border-radius: 999px; font-weight: 700; color: #fff; }
+  :root[data-theme="dark"] .pill { color: #0b1220; }
+  .weights { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.95rem; }
+  .lower { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; margin-top: 20px; }
+  @media (max-width: 900px) { .lower { grid-template-columns: 1fr; } }
+  .card { border: 1px solid var(--border); border-radius: 10px; padding: 14px; min-width: 0; }
+  .chart { position: relative; }
+  .chart canvas { display: block; width: 100%; }
+  .tip {
+    position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 4px 8px; font-size: 0.8rem; box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    display: none; white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .log-wrap { max-height: 260px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+  table.log { border-collapse: collapse; width: 100%; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+  table.log th, table.log td { padding: 4px 8px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  table.log th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 600; }
+  table.log td:nth-child(3), table.log th:nth-child(3) { text-align: center; }
+  table.log tr.wrong td { background: color-mix(in srgb, var(--bad) 8%, transparent); }
+  .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; position: relative; font-size: 0.9rem; }
+  .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .icon { width: 20px; height: 20px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .track { width: 44px; height: 24px; border-radius: 12px; flex: none; background: var(--border); position: relative; transition: background 0.2s; }
+  .thumb { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.3); transition: transform 0.2s; }
+  .switch input:checked + .track { background: var(--accent); }
+  .switch input:checked + .track .thumb { transform: translateX(20px); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+  :root:not([data-theme="dark"]) .icon.sun { stroke: #f59e0b; }
+  :root[data-theme="dark"] .icon.moon { stroke: var(--accent); }
+  kbd { font: 0.8em ui-monospace, Menlo, Consolas, monospace; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; margin-top: 16px; }
+  pre { font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Perceptron</h1>
+    <label class="switch" title="Toggle dark mode">
+      <svg class="icon sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+      <input type="checkbox" id="themeToggle" role="switch" aria-label="Dark mode">
+      <span class="track"><span class="thumb"></span></span>
+      <svg class="icon moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </label>
+  </header>
+  <p class="hint">
+    Click on the grid to place training points of class <b>A</b> (y = −1) and <b>B</b> (y = +1); right-click removes a point.
+    The perceptron computes the score <i>w₁·x₁ + w₂·x₂ + b</i> and predicts <b>B</b> if the score is greater than 0, otherwise <b>A</b>.
+    The line where the score is exactly 0 is the decision boundary. Press <b>Step</b> to go through the points one by one:
+    if a point is on the wrong side, the weights change by <i>w ← w + η·y·x</i> and <i>b ← b + η·y</i>.
+    Keys: <kbd>1</kbd> <kbd>2</kbd> choose a class, <kbd>Space</kbd> steps, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes.
+  </p>
+
+  <div class="layout">
+    <div class="canvas-col">
+      <canvas id="canvas" width="560" height="560"></canvas>
+      <div class="legend">
+        <span><i class="swatch" style="background: var(--c0)"></i> class A (y = −1)</span>
+        <span><i class="swatch sq" style="background: var(--c1)"></i> class B (y = +1)</span>
+        <span><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="var(--text)" stroke-width="2.5"/></svg>decision boundary</span>
+        <span><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="var(--muted)" stroke-width="2" stroke-dasharray="5 4"/></svg>boundary before the last update</span>
+        <span><svg width="26" height="12"><line x1="2" y1="6" x2="20" y2="6" stroke="var(--accent)" stroke-width="2.5"/><path d="M18 2 L25 6 L18 10 Z" fill="var(--accent)"/></svg>weight vector w (points to the B side)</span>
+        <span><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="var(--text)" stroke-width="2.5" opacity="0.35"/></svg>faded: boundary after the coming update</span>
+        <span><span class="ok">✓</span> / <span class="no">✗</span> classified correctly / wrong right now</span>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="group">
+        <h2>Class of new points</h2>
+        <div class="seg" role="radiogroup" aria-label="Class">
+          <label><input type="radio" name="cls" value="0" checked><span><i class="swatch" style="background: var(--c0)"></i>A (−1)</span></label>
+          <label><input type="radio" name="cls" value="1"><span><i class="swatch sq" style="background: var(--c1)"></i>B (+1)</span></label>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>Training</h2>
+        <div class="buttons">
+          <button class="primary" id="stepBtn">Step</button>
+          <button id="playBtn">▶ Play</button>
+          <button id="epochBtn">Finish epoch</button>
+          <button id="runBtn">Train until done</button>
+        </div>
+        <div class="row">
+          <label>Speed <input type="range" id="speed" min="1" max="20" value="3"></label><span id="speedLabel"></span>
+          <label class="switch"><input type="checkbox" id="detailToggle" role="switch" checked><span class="track"><span class="thumb"></span></span>Check and update as separate steps</label>
+        </div>
+      </div>
+
+      <div class="box" aria-live="polite">
+        <div class="status">
+          <span>Epoch <b id="sEpoch">1</b></span>
+          <span>Point <b id="sPos">0</b> / <b id="sTotal">0</b></span>
+          <span>Mistakes this epoch <b id="sMist">0</b></span>
+          <span>Updates <b id="sUpd">0</b></span>
+          <span>Correct now <b id="sAcc">–</b></span>
+        </div>
+        <div class="weights" style="margin-top:8px">w₁ = <b id="w1v">0</b> · w₂ = <b id="w2v">0</b> · b = <b id="bv">0</b></div>
+        <div id="done"></div>
+      </div>
+
+      <div class="box">
+        <h2>Current step</h2>
+        <div id="calc"></div>
+      </div>
+
+      <div class="group">
+        <h2>Settings</h2>
+        <div class="row">
+          <label>Learning rate η
+            <select id="eta"><option>0.1</option><option>0.5</option><option selected>1</option></select>
+          </label>
+          <label>Order <select id="orderSel"><option value="fixed">as placed</option><option value="shuffle">shuffled each epoch</option></select></label>
+        </div>
+        <div class="row">
+          Start weights:
+          <label>w₁ <input type="number" id="w1Start" value="0" step="0.5"></label>
+          <label>w₂ <input type="number" id="w2Start" value="0" step="0.5"></label>
+          <label>b <input type="number" id="bStart" value="0" step="0.5"></label>
+        </div>
+        <div class="buttons">
+          <button id="resetBtn">Reset weights</button>
+          <button id="randStartBtn">Random start weights</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>Points</h2>
+        <div class="buttons">
+          <button id="exampleBtn">Example (separable)</button>
+          <button id="example2Btn">Example (not separable)</button>
+          <button id="clearBtn">Clear all</button>
+          <button id="undoBtn" disabled>Undo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="lower">
+    <section class="card">
+      <h2>Weight update as vectors</h2>
+      <div class="chart"><canvas id="vecChart"></canvas></div>
+      <p class="hint" style="margin:6px 0 0">When a point is wrong, its vector x times η·y (dashed arrow) is added to w.
+        Faded arrows show the result before the update is applied.
+        For a wrong B point (y = +1) w turns <b>towards</b> the point, for a wrong A point (y = −1) <b>away</b> from it.
+        Since w always points to the B side, the boundary turns with it.</p>
+    </section>
+    <section class="card">
+      <h2>Mistakes per epoch</h2>
+      <div class="chart" id="errWrap"><canvas id="errChart"></canvas><div class="tip" id="errTip"></div></div>
+      <p class="hint" style="margin:6px 0 0">An epoch is one pass over all points. An epoch without mistakes means every point is
+        on the correct side, so training is done. If no straight line can separate A from B, this never happens.</p>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:20px">
+    <h2>Log of all steps</h2>
+    <div class="log-wrap">
+      <table class="log">
+        <thead><tr><th>#</th><th>epoch</th><th>point (x₁, x₂)</th><th>y</th><th>score</th><th>result</th><th>w₁</th><th>w₂</th><th>b</th></tr></thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <details>
+    <summary>The algorithm in Python</summary>
+<pre><code>w1, w2, b = 0, 0, 0
+eta = 1
+
+for epoch in range(100):
+    mistakes = 0
+    for x1, x2, y in points:             # y is -1 (A) or +1 (B)
+        score = w1 * x1 + w2 * x2 + b
+        if y * score &lt;= 0:              # wrong side (or on the line)
+            w1 = w1 + eta * y * x1
+            w2 = w2 + eta * y * x2
+            b  = b  + eta * y
+            mistakes += 1
+    if mistakes == 0:
+        break                            # every point is correct</code></pre>
+  </details>
+</main>
+
+<script>
+// ================= constants & state =================
+const R = 10;                           // world coordinates from -R to R on both axes
+const W = 560, H = 560;
+const PAD_L = 36, PAD_B = 36, PAD_T = 18, PAD_R = 18;
+const PLOT = W - PAD_L - PAD_R;
+const SCALE = PLOT / (2 * R);
+const NAMES = ['A', 'B'];
+const yOf = c => c === 1 ? 1 : -1;
+
+const $ = id => document.getElementById(id);
+const canvas = $('canvas');
+const ctx = canvas.getContext('2d');
+
+let points = [];            // {x, y, c}   c = 0 (A) or 1 (B)
+let cls = 0;
+let w = [0, 0], b = 0;
+let order = [], pos = 0, epoch = 1, mistakes = 0, updates = 0;
+let epochErrors = [];
+let pending = null;         // a point that was checked and found wrong, update not applied yet
+let last = null;            // {p, score, wrong, wOld, bOld, wNew, bNew, applied}
+let converged = null;
+let log = [];
+let undoStack = [];
+let hoverWorld = null;
+let playing = false, timer = null;
+
+// ================= helpers =================
+function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+const classColor = c => cssVar('--c' + c);
+const toPx = (x, y) => [PAD_L + (x + R) * SCALE, PAD_T + (R - y) * SCALE];
+const toWorld = (px, py) => [(px - PAD_L) / SCALE - R, R - (py - PAD_T) / SCALE];
+function round(v) { return Math.round(v * 1000) / 1000; }
+function f(v) { v = round(v); return String(Object.is(v, -0) ? 0 : v).replace('-', '−'); }
+function fp(v) { return v < 0 ? `(${f(v)})` : f(v); }    // parenthesise negative numbers inside formulas
+const eta = () => Number($('eta').value);
+const score = (p, ww = w, bb = b) => round(ww[0] * p.x + ww[1] * p.y + bb);
+const isWrong = (p, ww = w, bb = b) => yOf(p.c) * score(p, ww, bb) <= 0;
+
+// ================= algorithm =================
+function newOrder() {
+  order = points.slice();
+  if ($('orderSel').value === 'shuffle') {
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  }
+  pos = 0;
+}
+
+function resetWeights() {
+  w = [Number($('w1Start').value) || 0, Number($('w2Start').value) || 0];
+  b = Number($('bStart').value) || 0;
+  epoch = 1; mistakes = 0; updates = 0; epochErrors = [];
+  pending = null; last = null; converged = null; log = [];
+  newOrder();
+}
+
+// Points were edited: keep the weights, start the current epoch over.
+function restartEpoch() {
+  pending = null; converged = null; mistakes = 0;
+  if (last && (!points.includes(last.p) || !last.applied)) last = null;
+  newOrder();
+}
+
+// What the weights will be after the pending update (without applying it).
+function previewUpdate() {
+  const p = pending.p, y = yOf(pending.p.c), e = eta();
+  return { w: [round(w[0] + e * y * p.x), round(w[1] + e * y * p.y)], b: round(b + e * y) };
+}
+
+function applyUpdate() {
+  const p = pending.p, y = yOf(p.c), e = eta();
+  w = [round(w[0] + e * y * p.x), round(w[1] + e * y * p.y)];
+  b = round(b + e * y);
+  last.wNew = w.slice(); last.bNew = b; last.applied = true;
+  updates++;
+  pushLog(last);
+  pending = null;
+  finishPoint();
+}
+
+function finishPoint() {
+  pos++;
+  if (pos >= order.length && mistakes === 0) { epochErrors.push(0); converged = epoch; stopPlay(); }
+}
+
+// One click of "Step". Returns false if there was nothing to do.
+function step() {
+  if (converged !== null || points.length === 0) return false;
+  if (pending) { applyUpdate(); return true; }
+  if (pos >= order.length) {        // epoch ended with mistakes: next epoch
+    epochErrors.push(mistakes);
+    epoch++; mistakes = 0; newOrder();
+  }
+  const p = order[pos];
+  const s = score(p), wrong = isWrong(p);
+  last = { p, score: s, wrong, wOld: w.slice(), bOld: b, wNew: null, bNew: null, applied: false };
+  if (wrong) {
+    mistakes++;
+    pending = { p };
+    if (!$('detailToggle').checked) applyUpdate();
+  } else {
+    pushLog(last);
+    finishPoint();
+  }
+  return true;
+}
+
+function pushLog(s) {
+  log.push({ n: log.length + 1, epoch, x: s.p.x, y: s.p.y, c: s.p.c, score: s.score, wrong: s.wrong, w: w.slice(), b });
+}
+
+// ================= canvas drawing =================
+function render() {
+  const dpr = window.devicePixelRatio || 1;
+  if (canvas.width !== Math.round(W * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = cssVar('--canvas-bg');
+  ctx.fillRect(0, 0, W, H);
+
+  drawRegions();
+  drawGrid();
+
+  if (last && last.applied) drawBoundary(last.wOld, last.bOld, { dashed: true });   // before the last update
+  drawBoundary(w, b, { arrow: true });
+  if (pending) {                    // preview: where the boundary will be after the coming update
+    const pv = previewUpdate();
+    drawBoundary(pv.w, pv.b, { arrow: true, alpha: 0.35 });
+  }
+
+  // current point: dashed vector from the origin (this is the x that gets added to / subtracted from w)
+  const cur = last ? last.p : null;
+  if (cur) {
+    const [ox, oy] = toPx(0, 0), [px, py] = toPx(cur.x, cur.y);
+    ctx.save();
+    ctx.setLineDash([3, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = cssVar('--muted');
+    ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(px, py); ctx.stroke();
+    ctx.restore();
+  }
+
+  for (const p of points) drawPoint(p, p === cur);
+
+  // preview of the point that would be placed
+  if (hoverWorld && !pickPoint(hoverWorld)) {
+    const [x, y] = snap(hoverWorld);
+    if (Math.abs(x) <= R && Math.abs(y) <= R) {
+      const [px, py] = toPx(x, y);
+      ctx.globalAlpha = 0.4;
+      drawShape(px, py, cls, 7);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = cssVar('--muted'); ctx.font = '12px system-ui, sans-serif';
+      ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+      ctx.fillText(`(${f(x)}, ${f(y)})`, W - PAD_R - 4, PAD_T + 4);
+    }
+  }
+}
+
+function hexToRgb(hex) { const h = hex.replace('#', ''); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); }
+
+function drawRegions() {
+  if (w[0] === 0 && w[1] === 0 && b === 0) return;   // no decision yet
+  const RES = 140;
+  const off = document.createElement('canvas'); off.width = off.height = RES;
+  const octx = off.getContext('2d'), img = octx.createImageData(RES, RES);
+  const c0 = hexToRgb(classColor(0)), c1 = hexToRgb(classColor(1));
+  for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) {
+    const x = -R + (i + 0.5) * 2 * R / RES, y = R - (j + 0.5) * 2 * R / RES;
+    const s = w[0] * x + w[1] * y + b;
+    const [r, g, bl] = s > 0 ? c1 : c0, o = (j * RES + i) * 4;
+    img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = bl; img.data[o + 3] = 38;
+  }
+  octx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(off, PAD_L, PAD_T, PLOT, PLOT);
+}
+
+function drawGrid() {
+  for (let i = -R; i <= R; i++) {
+    const [p] = toPx(i, 0), [, q] = toPx(0, i);
+    ctx.strokeStyle = i === 0 ? cssVar('--axis') : cssVar('--gridline');
+    ctx.lineWidth = i === 0 ? 1.5 : 1;
+    ctx.beginPath(); ctx.moveTo(p, PAD_T); ctx.lineTo(p, PAD_T + PLOT); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(PAD_L, q); ctx.lineTo(PAD_L + PLOT, q); ctx.stroke();
+  }
+  ctx.fillStyle = cssVar('--muted'); ctx.font = '12px system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (let i = -R; i <= R; i += 5) ctx.fillText(f(i), toPx(i, 0)[0], PAD_T + PLOT + 8);
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let i = -R; i <= R; i += 5) ctx.fillText(f(i), PAD_L - 8, toPx(0, i)[1]);
+  ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+  ctx.fillText('x₁', PAD_L + PLOT - 2, toPx(0, 0)[1] - 3);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.fillText('x₂', toPx(0, 0)[0] + 5, PAD_T + 2);
+}
+
+// Segment of the line w1*x + w2*y + b = 0 inside the plot square.
+function clipLine(ww, bb) {
+  const [a, c] = ww, pts = [];
+  if (Math.abs(c) > 1e-12) for (const x of [-R, R]) { const y = -(a * x + bb) / c; if (Math.abs(y) <= R + 1e-9) pts.push([x, y]); }
+  if (Math.abs(a) > 1e-12) for (const y of [-R, R]) { const x = -(c * y + bb) / a; if (Math.abs(x) <= R + 1e-9) pts.push([x, y]); }
+  if (pts.length < 2) return null;
+  let best = null, bd = -1;
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+    const d = Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]);
+    if (d > bd) { bd = d; best = [pts[i], pts[j]]; }
+  }
+  return bd > 1e-9 ? best : null;
+}
+
+function drawBoundary(ww, bb, { dashed = false, arrow = false, alpha = 1 } = {}) {
+  const seg = clipLine(ww, bb);
+  if (!seg) return;
+  const [p1, p2] = seg.map(p => toPx(...p));
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (dashed) { ctx.setLineDash([6, 5]); ctx.strokeStyle = cssVar('--muted'); ctx.lineWidth = 2; }
+  else { ctx.strokeStyle = cssVar('--text'); ctx.lineWidth = 2.5; }
+  ctx.beginPath(); ctx.moveTo(...p1); ctx.lineTo(...p2); ctx.stroke();
+  ctx.restore();
+  if (arrow) {
+    // weight vector, drawn from the middle of the visible boundary, normalised to a fixed length
+    const n = Math.hypot(ww[0], ww[1]);
+    const mx = (seg[0][0] + seg[1][0]) / 2, my = (seg[0][1] + seg[1][1]) / 2, L = 2.5;
+    drawArrow(ctx, toPx(mx, my), toPx(mx + ww[0] / n * L, my + ww[1] / n * L), cssVar('--accent'), alpha < 1 ? 'new w' : 'w', 2.5, { alpha });
+  }
+}
+
+function drawArrow(c, [x1, y1], [x2, y2], color, label, width = 2.5, { alpha = 1, dash = null } = {}) {
+  const a = Math.atan2(y2 - y1, x2 - x1), h = 10;
+  c.save();
+  c.globalAlpha = alpha;
+  c.strokeStyle = color; c.fillStyle = color; c.lineWidth = width;
+  if (dash) c.setLineDash(dash);
+  c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2 - Math.cos(a) * h * 0.8, y2 - Math.sin(a) * h * 0.8); c.stroke();
+  c.setLineDash([]);
+  c.beginPath(); c.moveTo(x2, y2);
+  c.lineTo(x2 - h * Math.cos(a - 0.4), y2 - h * Math.sin(a - 0.4));
+  c.lineTo(x2 - h * Math.cos(a + 0.4), y2 - h * Math.sin(a + 0.4)); c.closePath(); c.fill();
+  if (label) {
+    c.font = 'bold 13px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.lineWidth = 3; c.strokeStyle = cssVar('--panel');
+    const lx = x2 + Math.cos(a) * 14, ly = y2 + Math.sin(a) * 14;
+    c.strokeText(label, lx, ly); c.fillText(label, lx, ly);
+  }
+  c.restore();
+}
+
+function drawShape(px, py, c, r) {
+  ctx.fillStyle = classColor(c);
+  ctx.beginPath();
+  if (c === 0) ctx.arc(px, py, r, 0, Math.PI * 2);
+  else ctx.rect(px - r * 0.9, py - r * 0.9, r * 1.8, r * 1.8);
+  ctx.fill();
+}
+
+function drawPoint(p, current) {
+  const [px, py] = toPx(p.x, p.y);
+  if (current) {
+    ctx.beginPath(); ctx.arc(px, py, 15, 0, Math.PI * 2);
+    ctx.lineWidth = 3; ctx.strokeStyle = last.wrong ? cssVar('--bad') : cssVar('--good'); ctx.stroke();
+  }
+  drawShape(px, py, p.c, 7);
+  ctx.lineWidth = 1.5; ctx.strokeStyle = cssVar('--canvas-bg'); ctx.stroke();
+  const wrong = isWrong(p);
+  ctx.font = 'bold 13px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+  ctx.lineWidth = 3; ctx.strokeStyle = cssVar('--canvas-bg');
+  const t = wrong ? '✗' : '✓', tx = px + 7, ty = py - 4;
+  ctx.strokeText(t, tx, ty);
+  ctx.fillStyle = cssVar(wrong ? '--bad' : '--good'); ctx.fillText(t, tx, ty);
+}
+
+// ================= vector chart (weight space) =================
+function setupCanvas(cv, cssW, cssH) {
+  const dpr = window.devicePixelRatio || 1;
+  cv.style.height = cssH + 'px';
+  cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return c;
+}
+
+function renderVectors() {
+  const cv = $('vecChart'), Wc = cv.parentElement.clientWidth, Hc = 260;
+  const c = setupCanvas(cv, Wc, Hc);
+  c.clearRect(0, 0, Wc, Hc);
+  // an update to show: either already applied, or coming with the next step (preview, faded)
+  const preview = !!pending;
+  const show = preview || (last && last.applied);
+  let wOld, wNew, bOld, bNew;
+  if (preview) { const pv = previewUpdate(); wOld = w.slice(); bOld = b; wNew = pv.w; bNew = pv.b; }
+  else if (show) { wOld = last.wOld; bOld = last.bOld; wNew = last.wNew; bNew = last.bNew; }
+  const vecs = show ? [wOld, wNew] : [w];
+  const m = Math.max(1, ...vecs.flat().map(Math.abs)) * 1.2;
+  const size = Math.max(120, Math.min(Hc - 20, Wc - 230));
+  const cx = 10 + size / 2, cy = Hc / 2, s = size / 2 / m;
+  const P = (x, y) => [cx + x * s, cy - y * s];
+  c.strokeStyle = cssVar('--axis'); c.lineWidth = 1;
+  c.beginPath(); c.moveTo(cx - size / 2, cy); c.lineTo(cx + size / 2, cy); c.moveTo(cx, cy - size / 2); c.lineTo(cx, cy + size / 2); c.stroke();
+  c.fillStyle = cssVar('--muted'); c.font = '12px system-ui, sans-serif';
+  c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillText('w₁', cx + size / 2, cy - 3);
+  c.textAlign = 'right'; c.textBaseline = 'top'; c.fillText('w₂', cx - 5, cy - size / 2);
+
+  const lines = [];
+  if (show) {
+    const p = last.p, y = yOf(p.c), d = [wNew[0] - wOld[0], wNew[1] - wOld[1]];
+    const fade = preview ? 0.4 : 1;
+    if (wOld[0] || wOld[1]) drawArrow(c, P(0, 0), P(...wOld), preview ? cssVar('--accent') : cssVar('--muted'), preview ? 'w' : 'old', preview ? 2.5 : 2);
+    drawArrow(c, P(...wOld), P(...wNew), classColor(p.c), null, 2.5, { alpha: preview ? 0.55 : 1, dash: [6, 4] });
+    drawArrow(c, P(0, 0), P(...wNew), cssVar('--accent'), 'new', 2.5, { alpha: fade });
+    lines.push([preview ? 'w now' : 'w old', `(${f(wOld[0])}, ${f(wOld[1])})`, preview ? cssVar('--accent') : cssVar('--muted')]);
+    lines.push([`+ η·y·x = ${f(eta())} · (${y > 0 ? '+1' : '−1'}) · (${f(p.x)}, ${f(p.y)})`, `(${f(d[0])}, ${f(d[1])})`, classColor(p.c)]);
+    lines.push([preview ? '= w new (after the next step)' : '= w new', `(${f(wNew[0])}, ${f(wNew[1])})`, cssVar('--accent')]);
+    lines.push([preview ? 'b (bias), after the next step' : 'b (bias)', `${f(bOld)} ${y > 0 ? '+' : '−'} ${f(eta())} = ${f(bNew)}`, cssVar('--text')]);
+  } else {
+    if (w[0] || w[1]) drawArrow(c, P(0, 0), P(...w), cssVar('--accent'), 'w', 2.5);
+    lines.push(['w', `(${f(w[0])}, ${f(w[1])})`, cssVar('--accent')]);
+    lines.push(['b (bias)', f(b), cssVar('--text')]);
+    lines.push([last ? 'last step: correct, no update' : 'no update yet', '', cssVar('--muted')]);
+  }
+  let ty = 26;
+  const tx = cx + size / 2 + 24;
+  for (const [a, v, col] of lines) {
+    c.fillStyle = col; c.fillRect(tx, ty + 4, 10, 3);
+    c.fillStyle = cssVar('--muted'); c.font = '12px system-ui, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'top';
+    c.fillText(a, tx + 16, ty - 2);
+    c.fillStyle = cssVar('--text'); c.font = 'bold 13px ui-monospace, Menlo, Consolas, monospace';
+    c.fillText(v, tx + 16, ty + 14);
+    ty += 46;
+  }
+}
+
+// ================= mistakes chart =================
+let errBars = [];
+function niceStep(max) {
+  const raw = max / 4, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  for (const m of [1, 2, 5, 10]) if (m * mag >= raw) return m * mag;
+  return 10 * mag;
+}
+function renderErrors() {
+  const cv = $('errChart'), Wc = cv.parentElement.clientWidth, Hc = 260;
+  const c = setupCanvas(cv, Wc, Hc);
+  const L = 34, Rr = 8, T = 12, B = 30;
+  const data = epochErrors.slice();
+  const running = converged === null && (pos > 0 || pending);
+  if (running) data.push(mistakes);
+  const n = Math.max(10, data.length);
+  const maxV = Math.max(4, ...data);
+  const st = niceStep(maxV), top = Math.ceil(maxV / st) * st;
+  const sy = v => Hc - B - v / top * (Hc - T - B);
+  c.clearRect(0, 0, Wc, Hc);
+  c.font = '12px system-ui, sans-serif';
+  c.textAlign = 'right'; c.textBaseline = 'middle';
+  for (let v = 0; v <= top + 1e-9; v += st) {
+    c.strokeStyle = v === 0 ? cssVar('--axis') : cssVar('--gridline'); c.lineWidth = 1;
+    const yy = Math.round(sy(v)) + 0.5;
+    c.beginPath(); c.moveTo(L, yy); c.lineTo(Wc - Rr, yy); c.stroke();
+    c.fillStyle = cssVar('--muted'); c.fillText(v, L - 6, sy(v));
+  }
+  const bw = (Wc - L - Rr) / n;
+  errBars = [];
+  c.textAlign = 'center'; c.textBaseline = 'top';
+  for (let i = 0; i < data.length; i++) {
+    const x = L + i * bw + 1, wd = Math.max(2, bw - 2), yy = sy(data[i]);
+    const partial = running && i === data.length - 1;
+    if (data[i] > 0) {
+      c.fillStyle = cssVar('--accent'); c.globalAlpha = partial ? 0.45 : 1;
+      const r = Math.min(4, wd / 2), h = sy(0) - yy;
+      c.beginPath(); c.moveTo(x, yy + h); c.lineTo(x, yy + r); c.quadraticCurveTo(x, yy, x + r, yy);
+      c.lineTo(x + wd - r, yy); c.quadraticCurveTo(x + wd, yy, x + wd, yy + r); c.lineTo(x + wd, yy + h); c.closePath(); c.fill();
+      c.globalAlpha = 1;
+    } else if (!partial) {
+      c.fillStyle = cssVar('--good'); c.fillText('0 ✓', x + wd / 2, sy(0) - 16);
+    }
+    errBars.push({ x, wd, v: data[i], epoch: i + 1, partial });
+  }
+  c.fillStyle = cssVar('--muted');
+  const every = Math.ceil(n / 12);
+  for (let i = 0; i < n; i += every) c.fillText(i + 1, L + i * bw + bw / 2, Hc - B + 5);
+  c.textAlign = 'right'; c.fillText('epoch', Wc - Rr, Hc - 14);
+}
+$('errWrap').addEventListener('pointermove', e => {
+  const rect = $('errChart').getBoundingClientRect(), mx = e.clientX - rect.left;
+  const bar = errBars.find(b2 => mx >= b2.x - 1 && mx <= b2.x + b2.wd + 1);
+  const tip = $('errTip');
+  if (!bar) { tip.style.display = 'none'; return; }
+  tip.innerHTML = `Epoch ${bar.epoch}: <b>${bar.v}</b> mistake${bar.v === 1 ? '' : 's'}${bar.partial ? ' so far' : ''}`;
+  tip.style.display = 'block';
+  tip.style.left = Math.min(bar.x, rect.width - tip.offsetWidth - 4) + 'px'; tip.style.top = '0px';
+});
+$('errWrap').addEventListener('pointerleave', () => { $('errTip').style.display = 'none'; });
+
+// ================= text panels =================
+const pill = c => `<span class="pill" style="background: var(--c${c})">${NAMES[c]}</span>`;
+
+function renderCalc() {
+  const el = $('calc');
+  if (!points.length) { el.innerHTML = 'Place some points of both classes, or load an example.'; return; }
+  if (!last) { el.innerHTML = 'Press <b>Step</b> to check the first point.'; return; }
+  const p = last.p, y = yOf(p.c), [w1, w2] = last.wOld, b0 = last.bOld;
+  const pred = last.score > 0 ? 1 : 0;
+  let h = `Point <b>(${f(p.x)}, ${f(p.y)})</b>, class ${pill(p.c)}, so y = ${y > 0 ? '+1' : '−1'}<br>`;
+  h += `<span class="eq">score = ${fp(w1)}·${fp(p.x)} + ${fp(w2)}·${fp(p.y)} + ${fp(b0)} = <b>${f(last.score)}</b></span><br>`;
+  h += `score ${last.score > 0 ? '&gt; 0' : '≤ 0'} → predicts ${pill(pred)} `;
+  if (!last.wrong) { el.innerHTML = h + '<span class="ok">✓ correct</span><br>The point is on the correct side, so the weights stay the same.'; return; }
+  h += (last.score === 0 && p.c === 0)
+    ? '<span class="no">✗ on the line</span><br>(a score of exactly 0 counts as a mistake)<br>'
+    : '<span class="no">✗ wrong</span><br>';
+  const e = eta(), sg = y > 0 ? '+' : '−';
+  if (!last.applied) {
+    h += `<b>Next:</b> update the weights. y = ${y > 0 ? '+1' : '−1'}, so η·x is <b>${y > 0 ? 'added to' : 'subtracted from'}</b> w. Press <b>Step</b>.`;
+  } else {
+    h += `<b>Update</b> (η = ${f(e)}, y = ${y > 0 ? '+1' : '−1'}):<br><span class="eq">`;
+    h += `w₁ = ${f(w1)} ${sg} ${f(e)}·${fp(p.x)} = <b>${f(last.wNew[0])}</b><br>`;
+    h += `w₂ = ${f(w2)} ${sg} ${f(e)}·${fp(p.y)} = <b>${f(last.wNew[1])}</b><br>`;
+    h += `b&nbsp; = ${f(b0)} ${sg} ${f(e)} = <b>${f(last.bNew)}</b></span><br>`;
+    const s2 = score(p, last.wNew, last.bNew);
+    h += `New score of this point: <b>${f(s2)}</b> ${y * s2 > 0 ? '<span class="ok">now correct</span>' : '<span class="no">still wrong</span>, it comes up again next epoch'}`;
+  }
+  el.innerHTML = h;
+}
+
+function renderStatus() {
+  $('sEpoch').textContent = epoch;
+  $('sPos').textContent = pending ? pos + 1 : pos;
+  $('sTotal').textContent = order.length;
+  $('sMist').textContent = mistakes;
+  $('sUpd').textContent = updates;
+  const ok = points.filter(p => !isWrong(p)).length;
+  $('sAcc').textContent = points.length ? `${ok} / ${points.length}` : '–';
+  $('w1v').textContent = f(w[0]); $('w2v').textContent = f(w[1]); $('bv').textContent = f(b);
+  const done = $('done');
+  if (converged !== null) done.innerHTML = `<span class="ok">✓ Done: epoch ${converged} had no mistakes, every point is on the correct side.</span>`;
+  else if (pending) done.innerHTML = '<span class="no">Mistake found: the next step updates the weights.</span>';
+  else done.textContent = '';
+  for (const id of ['stepBtn', 'epochBtn', 'runBtn']) $(id).disabled = converged !== null || !points.length;
+  $('playBtn').disabled = (converged !== null || !points.length) && !playing;
+  $('stepBtn').textContent = pending ? 'Step: update weights' : 'Step: check next point';
+  $('undoBtn').disabled = undoStack.length === 0;
+}
+
+function renderLog() {
+  $('logBody').innerHTML = log.slice(-300).reverse().map(r =>
+    `<tr class="${r.wrong ? 'wrong' : ''}"><td>${r.n}</td><td>${r.epoch}</td><td>(${f(r.x)}, ${f(r.y)})</td>` +
+    `<td><i class="swatch${r.c ? ' sq' : ''}" style="background: var(--c${r.c})"></i> ${r.c ? '+1' : '−1'}</td>` +
+    `<td>${f(r.score)}</td><td>${r.wrong ? '<span class="no">✗ update</span>' : '<span class="ok">✓</span>'}</td>` +
+    `<td>${f(r.w[0])}</td><td>${f(r.w[1])}</td><td>${f(r.b)}</td></tr>`).join('');
+}
+
+function renderAll() { render(); renderStatus(); renderCalc(); renderVectors(); renderErrors(); renderLog(); }
+
+// ================= editing points =================
+function snapshot() {
+  undoStack.push(JSON.stringify(points));
+  if (undoStack.length > 200) undoStack.shift();
+}
+function snap([x, y]) { return [Math.round(x), Math.round(y)]; }
+function eventWorld(e) {
+  const rect = canvas.getBoundingClientRect();
+  return toWorld((e.clientX - rect.left) * W / rect.width, (e.clientY - rect.top) * H / rect.height);
+}
+function pickPoint([x, y]) {
+  let best = null, bd = 12 / SCALE;
+  for (const p of points) { const d = Math.hypot(p.x - x, p.y - y); if (d <= bd) { best = p; bd = d; } }
+  return best;
+}
+function edited() { stopPlay(); restartEpoch(); renderAll(); }
+
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('pointerdown', e => {
+  const wpt = eventWorld(e), hit = pickPoint(wpt);
+  if (e.button === 2) {
+    if (!hit) return;
+    snapshot(); points = points.filter(p => p !== hit); edited(); return;
+  }
+  if (e.button !== 0) return;
+  const [x, y] = snap(wpt);
+  if (Math.abs(x) > R || Math.abs(y) > R) return;
+  snapshot();
+  const same = points.find(p => p.x === x && p.y === y);
+  if (same) same.c = cls; else points.push({ x, y, c: cls });
+  edited();
+});
+canvas.addEventListener('pointermove', e => { hoverWorld = eventWorld(e); render(); });
+canvas.addEventListener('pointerleave', () => { hoverWorld = null; render(); });
+
+function undo() {
+  if (!undoStack.length) return;
+  points = JSON.parse(undoStack.pop());
+  last = null;
+  edited();
+}
+
+// ================= controls =================
+function stopPlay() { playing = false; clearTimeout(timer); $('playBtn').textContent = '▶ Play'; }
+function tick() {
+  if (!playing) return;
+  if (!step()) { stopPlay(); renderAll(); return; }
+  renderAll();
+  if (playing) timer = setTimeout(tick, 1000 / Number($('speed').value));
+}
+$('playBtn').addEventListener('click', () => {
+  if (playing) { stopPlay(); renderAll(); return; }
+  playing = true; $('playBtn').textContent = '⏸ Pause'; tick();
+});
+$('stepBtn').addEventListener('click', () => { stopPlay(); step(); renderAll(); });
+$('epochBtn').addEventListener('click', () => {
+  stopPlay();
+  if (pos >= order.length && !pending) step();             // start the next epoch
+  const e0 = epoch;
+  while (converged === null && epoch === e0 && (pos < order.length || pending)) step();
+  renderAll();
+});
+$('runBtn').addEventListener('click', () => {
+  stopPlay();
+  const e0 = epoch;
+  while (converged === null && epoch - e0 < 1000 && step()) {}
+  renderAll();
+  if (converged === null) $('done').innerHTML = '<span class="no">Stopped after 1000 epochs without an error-free epoch. Can a straight line separate A and B at all?</span>';
+});
+$('resetBtn').addEventListener('click', () => { stopPlay(); resetWeights(); renderAll(); });
+$('randStartBtn').addEventListener('click', () => {
+  const r = () => Math.round((Math.random() * 4 - 2) * 2) / 2;
+  $('w1Start').value = r(); $('w2Start').value = r(); $('bStart').value = Math.round(Math.random() * 10 - 5);
+  stopPlay(); resetWeights(); renderAll();
+});
+for (const id of ['w1Start', 'w2Start', 'bStart']) $(id).addEventListener('change', () => { stopPlay(); resetWeights(); renderAll(); });
+$('eta').addEventListener('change', () => { stopPlay(); resetWeights(); renderAll(); });
+$('orderSel').addEventListener('change', edited);
+$('detailToggle').addEventListener('change', () => { if (pending && !$('detailToggle').checked) applyUpdate(); renderAll(); });
+function speedLabel() { $('speedLabel').textContent = `${$('speed').value} steps/s`; }
+$('speed').addEventListener('input', speedLabel);
+
+function selectClass(c) {
+  cls = c;
+  document.querySelector(`input[name=cls][value="${c}"]`).checked = true;
+  render();
+}
+document.querySelectorAll('input[name=cls]').forEach(r => r.addEventListener('change', () => { cls = Number(r.value); render(); }));
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.target.type === 'number') return;
+  if (e.target.tagName === 'SELECT') return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+  if (e.key === '1' || e.key === '2') selectClass(Number(e.key) - 1);
+  if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); stopPlay(); step(); renderAll(); }
+});
+
+$('undoBtn').addEventListener('click', undo);
+$('clearBtn').addEventListener('click', () => {
+  if (!points.length) return;
+  snapshot(); points = []; stopPlay(); resetWeights(); renderAll();
+});
+
+// Example data: two groups on either side of a random line
+function randInt(a, b2) { return a + Math.floor(Math.random() * (b2 - a + 1)); }
+function exampleData(separable) {
+  snapshot();
+  const ang = Math.random() * Math.PI * 2, nx = Math.cos(ang), ny = Math.sin(ang), off = (Math.random() < 0.5 ? -1 : 1) * (1 + Math.random() * 2.5);
+  const dist = p => nx * p.x + ny * p.y - off;
+  const pts = [], seen = new Set();
+  let guard = 0;
+  while (pts.length < 14 && guard++ < 5000) {
+    const p = { x: randInt(-9, 9), y: randInt(-9, 9) };
+    const d = dist(p), k = p.x + ',' + p.y;
+    if (seen.has(k) || Math.abs(d) < 1 || Math.abs(d) > 6) continue;   // gap around the line, not too far away
+    p.c = d > 0 ? 1 : 0;
+    if (pts.filter(q => q.c === p.c).length >= 7) continue;
+    seen.add(k); pts.push(p);
+  }
+  if (!separable) {   // flip the class of the deepest point on each side
+    const deep = c => pts.filter(p => p.c === c).sort((a, b2) => Math.abs(dist(b2)) - Math.abs(dist(a)))[0];
+    const a = deep(0), bb = deep(1);
+    a.c = 1; bb.c = 0;
+  }
+  // alternate the classes, so the order "as placed" switches between A and B
+  const A = pts.filter(p => p.c === 0), B = pts.filter(p => p.c === 1);
+  points = [];
+  for (let i = 0; i < Math.max(A.length, B.length); i++) { if (A[i]) points.push(A[i]); if (B[i]) points.push(B[i]); }
+  stopPlay(); resetWeights(); renderAll();
+}
+$('exampleBtn').addEventListener('click', () => exampleData(true));
+$('example2Btn').addEventListener('click', () => exampleData(false));
+
+// ================= theme =================
+const themeToggle = $('themeToggle');
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  themeToggle.checked = theme === 'dark';
+  renderAll();
+}
+themeToggle.addEventListener('change', () => {
+  const next = themeToggle.checked ? 'dark' : 'light';
+  try { localStorage.setItem('perceptron-simulator-theme', next); } catch {}
+  applyTheme(next);
+});
+
+resetWeights();
+speedLabel();
+let savedTheme = null;
+try { savedTheme = localStorage.getItem('perceptron-simulator-theme'); } catch {}
+applyTheme(savedTheme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+window.addEventListener('resize', () => { renderVectors(); renderErrors(); });
+</script>
+</body>
+</html>
